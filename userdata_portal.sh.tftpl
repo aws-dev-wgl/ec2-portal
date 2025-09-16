@@ -1,0 +1,249 @@
+#!/bin/bash
+set -eux
+
+PORTAL_USER="${portal_user}"
+PORTAL_PASS="${portal_pass}"
+APP_LINK_URL="https://app.${domain}"
+APP_LINK_NAME="My Web App"
+
+dnf -y update
+dnf -y install python3-pip python3-virtualenv
+useradd -m portal || true
+cd /home/portal
+python3 -m venv venv
+source venv/bin/activate
+pip install flask gunicorn
+
+cat > /home/portal/app.py << 'PY'
+#!/bin/bash
+set -eux
+
+PORTAL_USER="${portal_user}"
+PORTAL_PASS="${portal_pass}"
+JWT_SECRET="${jwt_secret}"
+APP_LINK_URL="https://app.${domain}"
+APP_LINK_NAME="Secure Zero Trust App"
+
+dnf -y update
+dnf -y install python3-pip python3-virtualenv
+useradd -m portal || true
+cd /home/portal
+python3 -m venv venv
+source venv/bin/activate
+pip install flask gunicorn PyJWT
+
+cat > /home/portal/app.py << 'PY'
+import os
+import jwt
+from datetime import datetime, timedelta
+from flask import Flask, request, redirect, url_for, make_response, render_template_string
+
+PORTAL_USER = os.environ.get("PORTAL_USER", "student1")
+PORTAL_PASS = os.environ.get("PORTAL_PASS", "SuperSecret123")
+APP_LINK_URL = os.environ.get("APP_LINK_URL", "https://app.awsdevlabwgl.site")
+APP_LINK_NAME = os.environ.get("APP_LINK_NAME", "My Secure App")
+JWT_SECRET = os.environ.get("JWT_SECRET", "change-this-secret")
+
+app = Flask(__name__)
+
+HTML_BASE = """<!doctype html>
+<title>{{ title }}</title>
+<h2>{{ title }}</h2>
+<div>{{ body|safe }}</div>
+"""
+
+def create_jwt_token(username, ip_address):
+    """Create JWT token with user context and expiration"""
+    payload = {
+        'username': username,
+        'ip_address': ip_address,
+        'issued_at': datetime.utcnow().timestamp(),
+        'expires_at': (datetime.utcnow() + timedelta(hours=2)).timestamp(),
+        'session_id': f"{username}_{datetime.utcnow().timestamp()}"
+    }
+    return jwt.encode(payload, JWT_SECRET, algorithm='HS256')
+
+def verify_jwt_token(token, current_ip):
+    """Verify JWT token and check context"""
+    try:
+        payload = jwt.decode(token, JWT_SECRET, algorithms=['HS256'])
+        
+        # Check expiration
+        if datetime.utcnow().timestamp() > payload['expires_at']:
+            return False, "Token expired"
+        
+        # Check IP address (basic context check)
+        if payload.get('ip_address') != current_ip:
+            return False, "IP address mismatch"
+            
+        return True, payload
+    except jwt.InvalidTokenError as e:
+        return False, f"Invalid token: {str(e)}"
+
+def authed(req):
+    """Check if request is authenticated with valid JWT"""
+    token = req.cookies.get("auth_token")
+    if not token:
+        return False
+    
+    client_ip = req.headers.get('X-Real-IP', req.remote_addr)
+    is_valid, payload = verify_jwt_token(token, client_ip)
+    return is_valid
+
+@app.route("/")
+def home():
+    return redirect(url_for("login"))
+
+@app.route("/login", methods=["GET","POST"])
+def login():
+    msg = ""
+    if request.method == "POST":
+        u = request.form.get("username", "").strip()
+        p = request.form.get("password", "").strip()
+        if u == PORTAL_USER and p == PORTAL_PASS:
+            # Get client IP for context
+            client_ip = request.headers.get('X-Real-IP', request.remote_addr)
+            
+            # Create JWT token with context
+            token = create_jwt_token(u, client_ip)
+            
+            resp = make_response(redirect(url_for("sites")))
+            resp.set_cookie("auth_token", token,
+                          domain=f".{request.host.split('.', 1)[1]}" if '.' in request.host else None,
+                          httponly=True,
+                          secure=True,
+                          samesite="Lax",
+                          max_age=7200)  # 2 hours
+            return resp
+        msg = '<p style="color:red;">Invalid credentials</p>'
+    
+    form = """
+    {msg}
+    <form method="post">
+      <label>Username</label><br><input name="username" autocomplete="off"><br>
+      <label>Password</label><br><input name="password" type="password"><br><br>
+      <button type="submit">Login</button>
+    </form>
+    """.format(msg=msg)
+    
+    return render_template_string(HTML_BASE, title="🛡️ Zero Trust Portal Login", body=form)
+
+@app.route("/sites")
+def sites():
+    if not authed(request):
+        return redirect(url_for("login"))
+    
+    body = """
+      <div style="background: #e8f5e8; padding: 15px; margin: 20px 0; border-left: 4px solid #4caf50;">
+        <strong>✅ Zero Trust Authentication Active</strong><br>
+        Your JWT token is valid and contains contextual security information.
+      </div>
+      <ul>
+        <li><a href="{url}" target="_blank">{name}</a></li>
+      </ul>
+      <p><a href="/logout">Logout</a></p>
+    """.format(url=APP_LINK_URL, name=APP_LINK_NAME)
+    
+    return render_template_string(HTML_BASE, title="🚀 Secure Applications", body=body)
+
+@app.route("/logout")
+def logout():
+    resp = make_response(redirect(url_for("login")))
+    domain = f".{request.host.split('.', 1)[1]}" if '.' in request.host else None
+    resp.delete_cookie("auth_token", domain=domain)
+    return resp
+
+# Zero Trust verification endpoint
+@app.route("/verify-token", methods=["POST"])
+def verify_token():
+    """Endpoint for per-request token verification"""
+    try:
+        # Try to get token from different sources
+        token = None
+        
+        # Method 1: From Authorization header
+        auth_header = request.headers.get('Authorization', '')
+        if auth_header.startswith('Bearer '):
+            token = auth_header.replace('Bearer ', '')
+        
+        # Method 2: From JSON body
+        if not token and request.json:
+            token = request.json.get('token')
+        
+        # Method 3: From cookie (for JavaScript calls)
+        if not token:
+            token = request.cookies.get('auth_token')
+        
+        if not token:
+            return {"valid": False, "error": "No token provided"}, 401
+        
+        client_ip = request.headers.get('X-Real-IP', 
+                   request.headers.get('X-Forwarded-For', 
+                   request.remote_addr))
+        
+        is_valid, result = verify_jwt_token(token, client_ip)
+        
+        if is_valid:
+            return {
+                "valid": True,
+                "user": result['username'],
+                "session_id": result['session_id'],
+                "expires_at": result['expires_at']
+            }, 200
+        else:
+            return {"valid": False, "error": result}, 401
+            
+    except Exception as e:
+        return {"valid": False, "error": f"Server error: {str(e)}"}, 500
+
+@app.route("/auth-check")
+def auth_check():
+    """Simple auth check endpoint for nginx auth_request"""
+    if authed(request):
+        return "", 200
+    else:
+        return "", 401
+
+if __name__ == "__main__":
+    app.run(debug=True)
+PY
+
+cat > /etc/systemd/system/portal.service << 'UNIT'
+[Unit]
+Description=Zero Trust Portal Service
+After=network.target
+
+[Service]
+User=portal
+Group=portal
+WorkingDirectory=/home/portal
+EnvironmentFile=/etc/portal.env
+ExecStart=/home/portal/venv/bin/gunicorn -b 0.0.0.0:80 app:app --workers 3
+Restart=always
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+cat > /etc/portal.env <<EOF
+PORTAL_USER="${PORTAL_USER}"
+PORTAL_PASS="${PORTAL_PASS}"
+JWT_SECRET="${JWT_SECRET}"
+APP_LINK_URL="${APP_LINK_URL}"
+APP_LINK_NAME="${APP_LINK_NAME}"
+EOF
+chmod 600 /etc/portal.env
+
+chown -R portal:portal /home/portal
+systemctl daemon-reload
+systemctl enable --now portal.service
+
+# Test the service
+sleep 5
+systemctl status portal.service
+curl -f http://localhost/ || echo "Portal service may still be starting..."
+
+echo "Zero Trust Portal setup completed successfully"

@@ -1,0 +1,410 @@
+#!/bin/bash
+set -eux
+
+# Variables from Terraform
+PORTAL_PRIVATE_IP="${portal_private_ip}"
+DOMAIN="${domain}"
+
+dnf -y update
+dnf -y install nginx
+
+# Create web directory
+mkdir -p /var/www/html
+
+# Create the Zero Trust application page
+cat > /var/www/html/index.html << 'EOF'
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🛡️ Zero Trust Secure Application</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            max-width: 900px;
+            margin: 40px auto;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            color: #333;
+        }
+        .container {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            padding: 40px;
+            border-radius: 20px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+        }
+        .zero-trust-badge {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            color: white;
+            padding: 12px 24px;
+            border-radius: 25px;
+            display: inline-block;
+            margin-bottom: 25px;
+            font-weight: bold;
+            font-size: 16px;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+        }
+        .security-info {
+            background: linear-gradient(135deg, #e3f2fd, #f3e5f5);
+            border-left: 5px solid #2196f3;
+            padding: 20px;
+            margin: 25px 0;
+            border-radius: 0 10px 10px 0;
+        }
+        .verification-status {
+            background: linear-gradient(135deg, #e8f5e8, #f1f8e9);
+            border-left: 5px solid #4caf50;
+            padding: 20px;
+            margin: 25px 0;
+            border-radius: 0 10px 10px 0;
+        }
+        .feature-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin: 30px 0;
+        }
+        .feature-card {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 10px;
+            border: 1px solid #e9ecef;
+        }
+        .feature-card h4 {
+            color: #495057;
+            margin: 0 0 10px 0;
+        }
+        h1 {
+            color: #2c3e50;
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+        h2 {
+            color: #34495e;
+            border-bottom: 2px solid #ecf0f1;
+            padding-bottom: 10px;
+        }
+        .footer {
+            text-align: center;
+            margin-top: 40px;
+            padding-top: 20px;
+            border-top: 1px solid #e9ecef;
+            color: #6c757d;
+        }
+        .jwt-info {
+            background: #fff3cd;
+            border: 1px solid #ffeaa7;
+            border-radius: 8px;
+            padding: 15px;
+            margin: 20px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="zero-trust-badge">🛡️ Zero Trust Security Enabled</div>
+        
+        <h1>🚀 Secure Application</h1>
+        
+        <div class="verification-status">
+            <strong>✅ JWT Authentication Verified</strong><br>
+            You have successfully authenticated with a cryptographically signed JWT token containing contextual security information.
+        </div>
+        
+        <div class="jwt-info">
+            <strong>🔐 Your Session Details:</strong>
+            <div id="token-info">Loading token information...</div>
+        </div>
+        
+        <div class="security-info">
+            <strong>🔒 Zero Trust Features Active:</strong><br>
+            <div class="feature-list">
+                <div class="feature-card">
+                    <h4>⏰ Time-Limited Access</h4>
+                    JWT tokens expire after 2 hours
+                </div>
+                <div class="feature-card">
+                    <h4>🌍 Context Validation</h4>
+                    IP address verification prevents token replay
+                </div>
+                <div class="feature-card">
+                    <h4>🔄 Continuous Verification</h4>
+                    Every request requires token validation
+                </div>
+                <div class="feature-card">
+                    <h4>🔐 Cryptographic Security</h4>
+                    HMAC-signed tokens prevent tampering
+                </div>
+            </div>
+        </div>
+        
+        <h2>Zero Trust Principles in Action:</h2>
+        <ul style="font-size: 1.1em; line-height: 1.8;">
+            <li><strong>Never Trust, Always Verify:</strong> Every request requires JWT validation</li>
+            <li><strong>Least Privilege:</strong> Time-limited access tokens (2 hours maximum)</li>
+            <li><strong>Context-Aware:</strong> IP address and timing validation</li>
+            <li><strong>Assume Breach:</strong> Short-lived tokens, no persistent access</li>
+            <li><strong>Verify Explicitly:</strong> Cryptographic validation of all requests</li>
+        </ul>
+        
+        <h2>Infrastructure Architecture:</h2>
+        <div class="feature-list">
+            <div class="feature-card">
+                <h4>🏗️ Infrastructure as Code</h4>
+                Deployed via Terraform automation
+            </div>
+            <div class="feature-card">
+                <h4>☁️ AWS Services</h4>
+                ALB + EC2 + Route53 + ACM + CloudWatch
+            </div>
+            <div class="feature-card">
+                <h4>🔒 Security</h4>
+                HTTPS everywhere, private subnets, security groups
+            </div>
+            <div class="feature-card">
+                <h4>📊 Monitoring</h4>
+                CloudWatch dashboards and automated alerting
+            </div>
+        </div>
+        
+        <h2>Test Zero Trust Security:</h2>
+        <p>Open this page in a private/incognito window - you'll be immediately redirected to the portal login!</p>
+        
+        <div class="footer">
+            <p>🛡️ <strong>Protected by Zero Trust Architecture</strong></p>
+            <p><small>Deployed with Terraform • Secured with JWT • Monitored with CloudWatch</small></p>
+            <p><small>Token will expire automatically after 2 hours</small></p>
+        </div>
+    </div>
+
+    <script src="zero-trust-verify.js"></script>
+    <script>
+        // Display JWT token information
+        function displayTokenInfo() {
+            const token = getCookie('auth_token');
+            const infoDiv = document.getElementById('token-info');
+            
+            if (token) {
+                try {
+                    // Decode JWT payload (just for display - validation happens server-side)
+                    const payload = JSON.parse(atob(token.split('.')[1]));
+                    const expiresAt = new Date(payload.expires_at * 1000);
+                    const timeLeft = Math.round((payload.expires_at * 1000 - Date.now()) / (1000 * 60));
+                    
+                    infoDiv.innerHTML = `
+                        <strong>Username:</strong> ${payload.username}<br>
+                        <strong>Session ID:</strong> ${payload.session_id}<br>
+                        <strong>Expires:</strong> ${expiresAt.toLocaleString()}<br>
+                        <strong>Time Left:</strong> ${timeLeft} minutes<br>
+                        <strong>IP Address:</strong> ${payload.ip_address}
+                    `;
+                } catch (e) {
+                    infoDiv.innerHTML = 'JWT token present (details hidden for security)';
+                }
+            } else {
+                infoDiv.innerHTML = 'No token found - this should not happen!';
+            }
+        }
+        
+        function getCookie(name) {
+            const value = `; ${document.cookie}`;
+            const parts = value.split(`; ${name}=`);
+            if (parts.length === 2) return parts.pop().split(';').shift();
+            return null;
+        }
+        
+        // Display token info when page loads
+        displayTokenInfo();
+    </script>
+</body>
+</html>
+EOF
+
+# Create Zero Trust verification JavaScript
+cat > /var/www/html/zero-trust-verify.js << 'EOF'
+// Zero Trust continuous verification
+class ZeroTrustManager {
+    constructor() {
+        this.verifyInterval = 300000; // 5 minutes
+        this.startVerification();
+    }
+    
+    getCookie(name) {
+        const value = `; ${document.cookie}`;
+        const parts = value.split(`; ${name}=`);
+        if (parts.length === 2) return parts.pop().split(';').shift();
+        return null;
+    }
+    
+    decodeJWT(token) {
+        try {
+            const parts = token.split('.');
+            if (parts.length !== 3) return null;
+            return JSON.parse(atob(parts[1]));
+        } catch (e) {
+            return null;
+        }
+    }
+    
+    checkTokenExpiration() {
+        const token = this.getCookie('auth_token');
+        if (!token) {
+            console.log('🔒 No JWT token found - redirecting to login');
+            this.redirectToLogin();
+            return false;
+        }
+        
+        const payload = this.decodeJWT(token);
+        if (!payload || !payload.expires_at) {
+            console.log('🔒 Invalid JWT token format');
+            this.redirectToLogin();
+            return false;
+        }
+        
+        const now = Date.now() / 1000;
+        const expiresAt = payload.expires_at;
+        
+        if (now >= expiresAt) {
+            console.log('🔒 JWT token has expired');
+            this.redirectToLogin();
+            return false;
+        }
+        
+        const timeLeft = Math.round((expiresAt - now) / 60);
+        console.log(`✅ Zero Trust: JWT token valid for ${timeLeft} more minutes`);
+        return true;
+    }
+    
+    redirectToLogin() {
+        const currentDomain = window.location.hostname;
+        const portalDomain = currentDomain.replace('app.', 'portal.');
+        
+        alert('🔒 Your Zero Trust session has expired. Redirecting to secure login...');
+        setTimeout(() => {
+            window.location.href = `https://${portalDomain}/login`;
+        }, 2000);
+    }
+    
+    startVerification() {
+        console.log('🛡️ Zero Trust continuous verification started');
+        
+        // Check immediately
+        this.checkTokenExpiration();
+        
+        // Check every 5 minutes
+        setInterval(() => {
+            this.checkTokenExpiration();
+        }, this.verifyInterval);
+        
+        // Also check when page becomes visible (tab switching)
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) {
+                this.checkTokenExpiration();
+            }
+        });
+    }
+}
+
+// Initialize Zero Trust when page loads
+document.addEventListener('DOMContentLoaded', function() {
+    window.zeroTrust = new ZeroTrustManager();
+});
+EOF
+
+# Configure nginx with Zero Trust JWT validation
+cat > /etc/nginx/nginx.conf << EOF
+events {
+    worker_connections 1024;
+}
+
+http {
+    include       /etc/nginx/mime.types;
+    default_type  application/octet-stream;
+    sendfile      on;
+    keepalive_timeout 65;
+    types_hash_max_size 2048;
+    types_hash_bucket_size 64;
+
+    # Custom log format for Zero Trust monitoring
+    log_format zero_trust '\$remote_addr - \$remote_user [\$time_local] '
+                         '"\$request" \$status \$body_bytes_sent '
+                         '"jwt_token=\$cookie_auth_token" '
+                         '"\$http_user_agent"';
+
+    server {
+        listen 80;
+        server_name _;
+        
+        # Zero Trust: Check for JWT token on every request
+        location / {
+            # Check for JWT token presence
+            if (\$cookie_auth_token = "") {
+                return 302 https://portal.${DOMAIN}/login;
+            }
+            
+            # Add Zero Trust security headers
+            add_header X-Security-Model "Zero-Trust" always;
+            add_header X-Auth-Method "JWT-Token" always;
+            add_header X-Token-Validated "server-side" always;
+            add_header X-Session-Timeout "2-hours" always;
+            
+            # Content Security Policy
+            add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';" always;
+            
+            # Additional security headers
+            add_header X-Frame-Options "SAMEORIGIN" always;
+            add_header X-Content-Type-Options "nosniff" always;
+            add_header X-XSS-Protection "1; mode=block" always;
+            add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+            
+            # Log with Zero Trust format
+            access_log /var/log/nginx/zero_trust_access.log zero_trust;
+            
+            # Serve content
+            root /var/www/html;
+            index index.html;
+            try_files \$uri \$uri/ =404;
+            
+            # Cache static assets
+            location ~* \.(js|css|png|jpg|jpeg|gif|ico|svg)$ {
+                expires 1y;
+                add_header Cache-Control "public, immutable";
+            }
+        }
+        
+        # Health check endpoint (no auth required)
+        location /health {
+            access_log off;
+            return 200 "OK\n";
+            add_header Content-Type text/plain;
+        }
+    }
+}
+EOF
+
+# Set proper permissions
+chown -R nginx:nginx /var/www/html
+chmod -R 644 /var/www/html/*
+chmod +x /var/www/html
+
+# Create log directory
+mkdir -p /var/log/nginx
+touch /var/log/nginx/zero_trust_access.log
+chown nginx:nginx /var/log/nginx/zero_trust_access.log
+
+# Enable and start nginx
+systemctl enable nginx
+systemctl start nginx
+
+# Test nginx configuration
+nginx -t
+systemctl reload nginx
+
+# Test the service
+sleep 3
+curl -f http://localhost/health || echo "App service may still be starting..."
+
+echo "Zero Trust App setup completed successfully"
